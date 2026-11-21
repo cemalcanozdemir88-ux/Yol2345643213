@@ -87,7 +87,8 @@ namespace TikkoPayCallbacks.Controllers
                 if (string.Equals(type, "deposit", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(type, "gateway", StringComparison.OrdinalIgnoreCase))
                 {
-                    return await HandleDeposit(transactionId, settings);
+                    // Gövde X-Signature ile doğrulandığı için içindeki merchant_transaction_id güvenilirdir
+                    return await HandleDeposit(transactionId, GetString(root, "merchant_transaction_id"), settings);
                 }
 
                 if (string.Equals(type, "withdrawal", StringComparison.OrdinalIgnoreCase))
@@ -100,7 +101,7 @@ namespace TikkoPayCallbacks.Controllers
             }
         }
 
-        private async Task<IActionResult> HandleDeposit(string transactionId, Settings settings)
+        private async Task<IActionResult> HandleDeposit(string transactionId, string? bodyMerchantTransactionId, Settings settings)
         {
             var info = await _blueParaApiClient.GetDepositAsync(transactionId, settings);
             if (info is null)
@@ -115,22 +116,31 @@ namespace TikkoPayCallbacks.Controllers
                 return Ok(new { status = "success", message = "Pending, ignored" });
             }
 
-            // Öncelik callback_url'deki ref; yoksa BluePara'dan okunan merchant_transaction_id ("{transactionId}-{zaman}")
-            var webSiteTransactionId = GetRefFromCallbackUrl(info.CallbackUrl);
-            if (string.IsNullOrWhiteSpace(webSiteTransactionId))
+            // Kayıt numarası sırayla şuralardan denenir: sorgudaki callback_url'in ref'i, sorgudaki
+            // merchant_transaction_id, imzalı bildirim gövdesindeki merchant_transaction_id ("{transactionId}-{zaman}").
+            // (BluePara sorgu cevabında merchant_transaction_id her zaman bulunmuyor.)
+            var candidates = new[]
             {
-                webSiteTransactionId = GetRefFromMerchantTransactionId(info.MerchantTransactionId);
+                GetRefFromCallbackUrl(info.CallbackUrl),
+                GetRefFromMerchantTransactionId(info.MerchantTransactionId),
+                GetRefFromMerchantTransactionId(bodyMerchantTransactionId),
+            };
+
+            YatirimCekimTalepleri? item = null;
+            foreach (var candidate in candidates.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct())
+            {
+                var found = await _yatirimCekimTalepleriRepository.GetByWebSiteTransactionId(settings.BlueParaTedarikciId, candidate!);
+                if (found is not null && found.IslemTipi == (int)IslemTip.Yatirim)
+                {
+                    item = found;
+                    break;
+                }
             }
 
-            if (string.IsNullOrWhiteSpace(webSiteTransactionId))
+            if (item is null)
             {
-                return Fail("Yatirim kaydı bulunamadı!");
-            }
-
-            var item = await _yatirimCekimTalepleriRepository.GetByWebSiteTransactionId(settings.BlueParaTedarikciId, webSiteTransactionId);
-            if (item is null || item.IslemTipi != (int)IslemTip.Yatirim)
-            {
-                return Fail("Yatirim kaydı bulunamadı!");
+                // Hangi değerlerle arandığı mesaja yazılır ki BluePara panelinde/loglarda görülebilsin
+                return Fail($"Yatirim kaydı bulunamadı! (callback_url: {info.CallbackUrl ?? "-"}, merchant_transaction_id: {info.MerchantTransactionId ?? "-"})");
             }
 
             if (item.Durum == (int)Durum.Onaylandi || (item.Durum == (int)Durum.Red && status == (int)Durum.Red))
