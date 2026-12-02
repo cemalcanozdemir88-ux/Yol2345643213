@@ -63,8 +63,12 @@ namespace TikkoPayYonetici.Services.Concretes
                     request.Headers.Add("X-PROVIDER-KEY", settings.BlueParaProviderKey.Trim());
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
+                WriteLog($"İSTEK  talep={cekimTalepItem.IdNumber} luxNo={payload["merchant_transaction_id"]} tutar={cekimTalepItem.Tutar}");
+
                 using var response = await _httpClient.SendAsync(request);
                 var json = await response.Content.ReadAsStringAsync();
+
+                WriteLog($"CEVAP  talep={cekimTalepItem.IdNumber} HTTP {(int)response.StatusCode} {json}");
 
                 BlueParaWithdrawResponse? result = null;
                 try
@@ -93,11 +97,26 @@ namespace TikkoPayYonetici.Services.Concretes
             }
             catch (Exception ex)
             {
+                WriteLog($"HATA  talep={cekimTalepItem.IdNumber} {ex}");
                 return new BlueParaWithdrawResponse
                 {
                     IsSuccess = false,
                     Message = ex.Message
                 };
+            }
+        }
+
+        // Lux'a giden her istek ve cevabı logs/bluepara/yyyy-MM-dd.txt dosyasına yazılır (hata sebebini görebilmek için).
+        private static void WriteLog(string message)
+        {
+            try
+            {
+                var dir = Path.Combine(AppContext.BaseDirectory, "logs", "bluepara");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, $"{DateTime.Now:yyyy-MM-dd}.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}{Environment.NewLine}", Encoding.UTF8);
+            }
+            catch
+            {
             }
         }
     }

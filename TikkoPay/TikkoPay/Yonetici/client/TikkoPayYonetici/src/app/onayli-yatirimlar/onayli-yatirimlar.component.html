@@ -355,7 +355,8 @@
                   <td>
                     {{ i + (activePage - 1) * filterModel.recordsPerPage + 1 }}
                   </td>
-                  <td>{{ item.talepNoWithFormated }}</td>
+                  <td>{{ item.talepNoWithFormated }}
+                    <button type="button" class="btn btn-white btn-xs ml-1" title="Bilgileri kopyala" (click)="talepKopyala.kopyala(item, 'yatirim', 2)"><i class="fa fa-copy"></i></button></td>
                   <td>
                     {{ item.webSiteTransactionId }} 
                     <span *ngIf="item.tedarikciId == 'cdb9cfd5-8211-4024-8b73-773e809a784e'" class="badge badge-primary font-bold">

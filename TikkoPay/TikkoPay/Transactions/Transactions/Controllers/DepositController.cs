@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Transactions.Infrastructure;
 using Transactions.Infrastructure.Dtos;
 using Transactions.Infrastructure.Helpers;
 using Transactions.Infrastructure.Repositories.Interfaces;
@@ -54,7 +55,16 @@ namespace Transactions.Controllers
                 });
             }
 
-            var isUserInBlackList = await _kullaniciBlackListsRepository.IsUserInBlacklistAsync(webSitePaymentMethodItem.WebSiteleriId, request.UserId);
+            if (webSitePaymentMethodItem.WebSiteleriId == Constants.AztekBetWebSiteId && string.IsNullOrWhiteSpace(request.FullName))
+            {
+                return NotFound(new DepositCreateResponse
+                {
+                    Success = false,
+                    Message = "Invalid"
+                });
+            }
+
+            var isUserInBlackList= await _kullaniciBlackListsRepository.IsUserInBlacklistAsync(webSitePaymentMethodItem.WebSiteleriId, request.UserId);
             if (isUserInBlackList)
             {
                 return NotFound(new DepositCreateResponse

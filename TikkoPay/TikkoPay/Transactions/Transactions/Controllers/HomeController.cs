@@ -356,6 +356,12 @@ namespace Transactions.Controllers
         {
             var bankAccount = await _fixHavaleService.GetBankAccountAsync(depositTransaction, amount);
 
+            // FixHavale hesap döndürmediğinde NullReference yerine FixHavale'nin kendi cevabı hata kaydına yazılsın
+            if (bankAccount?.BankAccount == null)
+            {
+                throw new Exception($"FixHavale banka hesap bilgisi alınamadı: TransactionId: {depositTransaction.TransactionId} - {bankAccount?.Message}");
+            }
+
             return new AvailableHavaleBankItemDto
             {
                 Id = havaleBankaId,

@@ -1,4 +1,5 @@
 import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { TalepKopyalaService } from '../_services/talepKopyala.service';
 import { YatirimTalepleriListDto } from '../_models/yatirimTalepleri/yatirimTaleperliList.dto';
 import { YatirimTalepleriService } from '../_services/yatirimTalepleri.service';
 import { AlertifyService } from '../_services/alertify.service';
@@ -51,6 +52,7 @@ export class IptalYatirimlarComponent {
   selectedCancelDescription: string = "";
 
   constructor(
+    public talepKopyala: TalepKopyalaService,
     private authService: AuthService,
     private yatirimTalepleriService: YatirimTalepleriService,
     private bankaService: BankaService,

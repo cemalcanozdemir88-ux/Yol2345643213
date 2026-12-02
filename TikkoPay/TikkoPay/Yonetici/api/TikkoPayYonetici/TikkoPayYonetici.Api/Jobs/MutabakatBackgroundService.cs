@@ -37,7 +37,16 @@ namespace TikkoPayYonetici.Api.Jobs
                 {
                     await Task.Delay(delay, stoppingToken);
 
-                    await DoWork();
+                    // Task.Delay uzun beklemelerde saatten birkaç saniye/dakika erken dönebilir (26.11.2026'da 40 sn erken
+                    // döndü, gece yarısından önce çalıştı ve bir önceki günü tekrar hesaplayıp Telegram'a yeniden attı).
+                    // Planlanan saate gerçekten gelinene kadar bekle.
+                    while (DateTime.Now < nextRunTime)
+                    {
+                        await Task.Delay(nextRunTime - DateTime.Now + TimeSpan.FromSeconds(1), stoppingToken);
+                    }
+
+                    // Hesaplanacak gün çalışma anındaki saatten değil, planlanan çalışma zamanından alınır.
+                    await DoWork(DateOnly.FromDateTime(nextRunTime.Date.AddDays(-1)));
                 }
                 catch (OperationCanceledException)
                 {
@@ -51,13 +60,13 @@ namespace TikkoPayYonetici.Api.Jobs
             }
         }
 
-        private async Task DoWork()
+        private async Task DoWork(DateOnly mutabakatTarihi)
         {
-            await CalculateTedarikciMutabakat();
-            await CalculateWebSiteMutabakat();
+            await CalculateTedarikciMutabakat(mutabakatTarihi);
+            await CalculateWebSiteMutabakat(mutabakatTarihi);
         }
 
-        private async Task CalculateWebSiteMutabakat()
+        private async Task CalculateWebSiteMutabakat(DateOnly mutabakatTarihi)
         {
             List<WebSiteleriListDto> webSiteleri;
             using (var listScope = _serviceProvider.CreateScope())
@@ -66,8 +75,6 @@ namespace TikkoPayYonetici.Api.Jobs
                 webSiteleri = (await webSiteleriService.GetAllAsync(null)).Result?.ToList() ?? new();
             }
 
-            // Tarih döngüden önce bir kez belirlenir; tüm siteler aynı gün için hesaplanır.
-            DateOnly mutabakatTarihi = DateOnly.FromDateTime(DateTime.Now.AddDays(-1));
 
             foreach (var webSite in webSiteleri)
             {
@@ -118,7 +125,7 @@ namespace TikkoPayYonetici.Api.Jobs
             }
         }
 
-        private async Task CalculateTedarikciMutabakat()
+        private async Task CalculateTedarikciMutabakat(DateOnly mutabakatTarihi)
         {
             List<Core.DTOs.Tedarikciler.TedarikcilerListDto> tedarikciler;
             using (var listScope = _serviceProvider.CreateScope())
@@ -127,8 +134,6 @@ namespace TikkoPayYonetici.Api.Jobs
                 tedarikciler = (await tedarikcilerService.GetAll()).Result ?? new();
             }
 
-            // Tarih döngüden önce bir kez belirlenir; tüm tedarikçiler aynı gün için hesaplanır.
-            DateOnly mutabakatTarihi = DateOnly.FromDateTime(DateTime.Now.AddDays(-1));
 
             foreach (var tedarikci in tedarikciler)
             {

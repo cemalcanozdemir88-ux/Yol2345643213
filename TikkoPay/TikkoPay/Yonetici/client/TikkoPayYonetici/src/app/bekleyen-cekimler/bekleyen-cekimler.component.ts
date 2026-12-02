@@ -1,4 +1,5 @@
 import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { TalepKopyalaService } from '../_services/talepKopyala.service';
 import { YatirimTalepleriListDto } from '../_models/yatirimTalepleri/yatirimTaleperliList.dto';
 import { YatirimTalepleriService } from '../_services/yatirimTalepleri.service';
 import { AlertifyService } from '../_services/alertify.service';
@@ -77,6 +78,7 @@ export class BekleyenCekimlerComponent implements OnInit {
   private cdr: ChangeDetectorRef;
 
   constructor(
+    public talepKopyala: TalepKopyalaService,
     cdr: ChangeDetectorRef,
     private authService: AuthService,
     private cekimTalepleriService: CekimTalepleriService,

@@ -222,7 +222,8 @@
                   <td>
                     {{ i + (activePage - 1) * filterModel.recordsPerPage + 1 }}
                   </td>
-                  <td>{{ item.talepNoWithFormated }}</td>
+                  <td>{{ item.talepNoWithFormated }}
+                    <button type="button" class="btn btn-white btn-xs ml-1" title="Bilgileri kopyala" (click)="talepKopyala.kopyala(item, 'yatirim', 1)"><i class="fa fa-copy"></i></button></td>
                   <td *ngIf="isAdmin()">{{ item.tedarikciAdi }}</td>
                   <td *ngIf="isAdmin()">{{ item.bankaAdi }}</td>
                   <td>

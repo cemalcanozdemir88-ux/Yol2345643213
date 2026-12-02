@@ -171,6 +171,7 @@
                     filterModel.recordsPerPage)) + 1 }}</td>
                   <td>
                     {{ item.talepNoWithFormated }}
+                    <button type="button" class="btn btn-white btn-xs ml-1" title="Bilgileri kopyala" (click)="talepKopyala.kopyala(item, 'cekim', 3)"><i class="fa fa-copy"></i></button>
                     <span class="badge badge-primary font-bold">
                       {{item.withdrawTransactionId}}
                     </span>

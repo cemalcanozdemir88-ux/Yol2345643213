@@ -110,7 +110,8 @@ builder.Services.AddCors(o =>
 
             if (Uri.TryCreate(origin, UriKind.Absolute, out var uri))
             {
-                return uri.Host.EndsWith("thahomelurztn.com");
+                return uri.Host.EndsWith("thahomelurztn.com")
+                    || uri.Host.EndsWith("thyhometursss.com");
             }
 
             return false;

@@ -346,6 +346,19 @@ namespace TikkoPayYonetici.Services.Concretes
             };
         }
 
+        private const string LuxBekleyenMesaj = "Bu çekim Lux'a gönderildi ve Lux'ta işlemde (sonuç bekleniyor). Başka tedarikçiye yönlendirilemez; çift ödeme olmaması için önce Lux panelinden iptal ettirin ya da sonucunu bekleyin.";
+
+        private async Task<bool> LuxtaBekleyenCekimMiAsync(YatirimCekimTalepleri dbItem, Settings settings)
+        {
+            var luxId = settings.BlueParaTedarikciId;
+            if (luxId == Guid.Empty) return false;
+
+            if (dbItem.TedarikciId == luxId && dbItem.YonlendirilmeTarihi != null) return true;
+
+            var altKayitlar = await _cekimTalepleriRepository.GetByTopId(dbItem.Id, true);
+            return altKayitlar.Any(k => k.TedarikciId == luxId && k.Durum == Durum.Bekliyor);
+        }
+
         public async Task<ResponseViewModel<CekimTalepleriListDto>> TedarikciyeYonlendirAsync(Guid id, Guid tedarikciId)
         {
             var dbItem = await _cekimTalepleriRepository.GetByIdAsync(id);
@@ -364,6 +377,15 @@ namespace TikkoPayYonetici.Services.Concretes
                 {
                     Success = false,
                     Message = "Bekliyor durumundaki çekim talepleri yönlendirilebilir."
+                };
+            }
+
+            if (await LuxtaBekleyenCekimMiAsync(dbItem, await _settingsV2Repository.GetSettingsAsync()))
+            {
+                return new ResponseViewModel<CekimTalepleriListDto>
+                {
+                    Success = false,
+                    Message = LuxBekleyenMesaj
                 };
             }
 
@@ -415,6 +437,17 @@ namespace TikkoPayYonetici.Services.Concretes
             }
 
             var settings = await _settingsV2Repository.GetSettingsAsync();
+
+            // Lux'ta (BluePara) hâlâ bekleyen bir çekim, hedef kim olursa olsun (Lux dahil) yeniden yönlendirilemez:
+            // Lux'taki talep PENDING kalır ve Lux ile yeni tedarikçi birlikte ödeyebilir (çift ödeme).
+            if (await LuxtaBekleyenCekimMiAsync(dbItem, settings))
+            {
+                return new ResponseViewModel<CekimTalepleriListDto>
+                {
+                    Success = false,
+                    Message = LuxBekleyenMesaj
+                };
+            }
 
             var nameidentifier = _httpContextAccessor.HttpContext.User.FindFirst(x => x.Type == "nameidentifier")?.Value;
             Guid? yonlendirenKullaniciId = nameidentifier != null ? Guid.Parse(nameidentifier) : null;

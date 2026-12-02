@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { TalepKopyalaService } from '../_services/talepKopyala.service';
 import { YatirimTalepleriListDto } from '../_models/yatirimTalepleri/yatirimTaleperliList.dto';
 import { YatirimTalepleriService } from '../_services/yatirimTalepleri.service';
 import { AlertifyService } from '../_services/alertify.service';
@@ -42,6 +43,7 @@ export class IptalCekimlerComponent {
   totalPages: number = 0;
 
   constructor(
+    public talepKopyala: TalepKopyalaService,
     private authService: AuthService,
     private cekimTalepleriService: CekimTalepleriService,
     private bankaService: BankaService,

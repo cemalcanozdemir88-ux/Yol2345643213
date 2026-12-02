@@ -1,4 +1,5 @@
 import { ChangeDetectorRef, Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { TalepKopyalaService } from '../_services/talepKopyala.service';
 import { AlertifyService } from '../_services/alertify.service';
 import { AuthService } from '../_services/auth.service';
 import { BankaService } from '../_services/banka.service';
@@ -47,6 +48,7 @@ export class TumCekimlerComponent implements OnInit {
   private cdr: ChangeDetectorRef;
 
   constructor(
+    public talepKopyala: TalepKopyalaService,
     cdr: ChangeDetectorRef,
     private authService: AuthService,
     private cekimTalepleriService: CekimTalepleriService,
