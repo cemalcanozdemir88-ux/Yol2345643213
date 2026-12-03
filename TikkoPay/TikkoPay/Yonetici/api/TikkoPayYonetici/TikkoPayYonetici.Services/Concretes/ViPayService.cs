@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
 using TikkoPayYonetici.Core.DTOs.ViPay;
@@ -13,11 +14,14 @@ namespace TikkoPayYonetici.Services.Concretes
         private readonly HttpClient _httpClient;
         private readonly ISettingsV2Repository _settingsV2Repository;
         private readonly IWithdrawTransactionRepository _withdrawTransactionRepository;
+        private readonly ITedarikciLogService _log;
 
         public ViPayService(HttpClient httpClient, 
                            ISettingsV2Repository settingsV2Repository, 
-                           IWithdrawTransactionRepository withdrawTransactionRepository)
+                           IWithdrawTransactionRepository withdrawTransactionRepository,
+                           ITedarikciLogService log)
         {
+            _log = log;
             _httpClient = httpClient;
             _settingsV2Repository = settingsV2Repository;
             _withdrawTransactionRepository = withdrawTransactionRepository;
@@ -61,9 +65,23 @@ namespace TikkoPayYonetici.Services.Concretes
 
             _httpClient.DefaultRequestHeaders.Clear();
             _httpClient.DefaultRequestHeaders.Add("X-Secret-Key", settings.ViPaySecretKey);
-            var response = await _httpClient.PostAsync(settings.ViPayWithdrawUrl, content);
+            await _log.YazAsync("ViPay", "Request", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, siteIslemNo = cekimTalepItem.WebSiteTransactionId, tutar = cekimTalepItem.Tutar, adSoyad = cekimTalepItem.AdSoyad, iban = cekimTalepItem.HesapNo, url = settings.ViPayWithdrawUrl });
+
+            var sw = Stopwatch.StartNew();
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient.PostAsync(settings.ViPayWithdrawUrl, content);
+            }
+            catch (Exception sendEx)
+            {
+                await _log.YazAsync("ViPay", "Error", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, ms = sw.ElapsedMilliseconds, hata = sendEx.ToString() });
+                throw;
+            }
 
             var json = await response.Content.ReadAsStringAsync();
+            sw.Stop();
+            await _log.YazAsync("ViPay", "Response", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, siteIslemNo = cekimTalepItem.WebSiteTransactionId, http = (int)response.StatusCode, ms = sw.ElapsedMilliseconds, cevap = json });
             var postResponse = JsonConvert.DeserializeObject<ViPayWithdrawResponse>(json);
 
             if (response.IsSuccessStatusCode)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Newtonsoft.Json;
 using TikkoPayYonetici.Core.DTOs.BluePara;
@@ -12,11 +13,13 @@ namespace TikkoPayYonetici.Services.Concretes
     {
         private readonly HttpClient _httpClient;
         private readonly ISettingsV2Repository _settingsV2Repository;
+        private readonly ITedarikciLogService _log;
 
-        public BlueParaService(HttpClient httpClient, ISettingsV2Repository settingsV2Repository)
+        public BlueParaService(HttpClient httpClient, ISettingsV2Repository settingsV2Repository, ITedarikciLogService log)
         {
             _httpClient = httpClient;
             _settingsV2Repository = settingsV2Repository;
+            _log = log;
         }
 
         public async Task<BlueParaWithdrawResponse> SendWithdrawAsync(YatirimCekimTalepleri cekimTalepItem)
@@ -63,12 +66,14 @@ namespace TikkoPayYonetici.Services.Concretes
                     request.Headers.Add("X-PROVIDER-KEY", settings.BlueParaProviderKey.Trim());
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
-                WriteLog($"İSTEK  talep={cekimTalepItem.IdNumber} luxNo={payload["merchant_transaction_id"]} tutar={cekimTalepItem.Tutar}");
+                await _log.YazAsync("Lux", "Request", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, luxNo = payload["merchant_transaction_id"], tutar = cekimTalepItem.Tutar, siteIslemNo = cekimTalepItem.WebSiteTransactionId, url = request.RequestUri?.ToString() });
 
+                var sw = Stopwatch.StartNew();
                 using var response = await _httpClient.SendAsync(request);
                 var json = await response.Content.ReadAsStringAsync();
+                sw.Stop();
 
-                WriteLog($"CEVAP  talep={cekimTalepItem.IdNumber} HTTP {(int)response.StatusCode} {json}");
+                await _log.YazAsync("Lux", "Response", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, luxNo = payload["merchant_transaction_id"], http = (int)response.StatusCode, ms = sw.ElapsedMilliseconds, cevap = json });
 
                 BlueParaWithdrawResponse? result = null;
                 try
@@ -97,26 +102,12 @@ namespace TikkoPayYonetici.Services.Concretes
             }
             catch (Exception ex)
             {
-                WriteLog($"HATA  talep={cekimTalepItem.IdNumber} {ex}");
+                await _log.YazAsync("Lux", "Error", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, luxNo = payload["merchant_transaction_id"], hata = ex.ToString() });
                 return new BlueParaWithdrawResponse
                 {
                     IsSuccess = false,
                     Message = ex.Message
                 };
-            }
-        }
-
-        // Lux'a giden her istek ve cevabı logs/bluepara/yyyy-MM-dd.txt dosyasına yazılır (hata sebebini görebilmek için).
-        private static void WriteLog(string message)
-        {
-            try
-            {
-                var dir = Path.Combine(AppContext.BaseDirectory, "logs", "bluepara");
-                Directory.CreateDirectory(dir);
-                File.AppendAllText(Path.Combine(dir, $"{DateTime.Now:yyyy-MM-dd}.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}{Environment.NewLine}", Encoding.UTF8);
-            }
-            catch
-            {
             }
         }
     }

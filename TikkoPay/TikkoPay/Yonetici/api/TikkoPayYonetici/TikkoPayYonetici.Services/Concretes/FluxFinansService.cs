@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,11 +16,14 @@ namespace TikkoPayYonetici.Services.Concretes
         private readonly HttpClient _httpClient;
         private readonly ISettingsV2Repository _settingsV2Repository;
         private readonly IWithdrawTransactionRepository _withdrawTransactionRepository;
+        private readonly ITedarikciLogService _log;
 
         public FluxFinansService(HttpClient httpClient,
                                  ISettingsV2Repository settingsV2Repository, 
-                                 IWithdrawTransactionRepository withdrawTransactionRepository)
+                                 IWithdrawTransactionRepository withdrawTransactionRepository,
+                                 ITedarikciLogService log)
         {
+            _log = log;
             _httpClient = httpClient;
             _settingsV2Repository = settingsV2Repository;
             _withdrawTransactionRepository = withdrawTransactionRepository;
@@ -62,9 +66,23 @@ namespace TikkoPayYonetici.Services.Concretes
 
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            var response = await _httpClient.PostAsync(settings.FluxFinansWithdrawUrl, content);
+            await _log.YazAsync("Flux", "Request", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, siteIslemNo = cekimTalepItem.WebSiteTransactionId, tutar = cekimTalepItem.Tutar, adSoyad = cekimTalepItem.AdSoyad, iban = cekimTalepItem.HesapNo, url = settings.FluxFinansWithdrawUrl });
+
+            var sw = Stopwatch.StartNew();
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient.PostAsync(settings.FluxFinansWithdrawUrl, content);
+            }
+            catch (Exception sendEx)
+            {
+                await _log.YazAsync("Flux", "Error", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, ms = sw.ElapsedMilliseconds, hata = sendEx.ToString() });
+                throw;
+            }
 
             var json = await response.Content.ReadAsStringAsync();
+            sw.Stop();
+            await _log.YazAsync("Flux", "Response", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, siteIslemNo = cekimTalepItem.WebSiteTransactionId, http = (int)response.StatusCode, ms = sw.ElapsedMilliseconds, cevap = json });
             var postResponse = JsonConvert.DeserializeObject<FluxFinansWithdrawResponse>(json);
 
             string rawContent = await content.ReadAsStringAsync();

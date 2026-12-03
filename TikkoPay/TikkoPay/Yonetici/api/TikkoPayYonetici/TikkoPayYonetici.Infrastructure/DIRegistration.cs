@@ -17,6 +17,7 @@ namespace TikkoPayYonetici.Infrastructure
 
             services.AddHttpContextAccessor();
 
+            services.AddScoped<ITedarikciLogService, TedarikciLogService>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IWebSiteleriRepository, WebSiteleriRepository>();
             services.AddScoped<ITedarikciRepository, TedarikciRepository>();

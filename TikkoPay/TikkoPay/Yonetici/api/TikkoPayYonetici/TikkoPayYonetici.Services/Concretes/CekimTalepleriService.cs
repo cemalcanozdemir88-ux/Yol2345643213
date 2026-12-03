@@ -35,6 +35,7 @@ namespace TikkoPayYonetici.Services.Concretes
         private readonly IFixHavaleService _fixHavaleService;
         private readonly IBlueParaService _blueParaService;
         private readonly ISettingsV2Repository _settingsV2Repository;
+        private readonly ITedarikciLogService _log;
 
         public CekimTalepleriService(IMapper mapper,
             IUnitOfWork unitOfWork,
@@ -53,8 +54,10 @@ namespace TikkoPayYonetici.Services.Concretes
             ITumBankService tumBankService,
             IFixHavaleService fixHavaleService,
             IBlueParaService blueParaService,
-            ISettingsV2Repository settingsV2Repository)
+            ISettingsV2Repository settingsV2Repository,
+            ITedarikciLogService log)
         {
+            _log = log;
             _mapper = mapper;
             _unitOfWork = unitOfWork;
             _cekimTalepleriRepository = cekimTalepleriRepository;
@@ -346,7 +349,7 @@ namespace TikkoPayYonetici.Services.Concretes
             };
         }
 
-        private const string LuxBekleyenMesaj = "Bu çekim Lux'a gönderildi ve Lux'ta işlemde (sonuç bekleniyor). Başka tedarikçiye yönlendirilemez; çift ödeme olmaması için önce Lux panelinden iptal ettirin ya da sonucunu bekleyin.";
+        private const string LuxBekleyenMesaj = "Bu çekim Lux'ta işlemde (sonuç bekleniyor). Lux'a tekrar gönderilmedi. Lux'un sonucunu bekleyin ya da Lux panelinden kontrol edin.";
 
         private async Task<bool> LuxtaBekleyenCekimMiAsync(YatirimCekimTalepleri dbItem, Settings settings)
         {
@@ -359,7 +362,54 @@ namespace TikkoPayYonetici.Services.Concretes
             return altKayitlar.Any(k => k.TedarikciId == luxId && k.Durum == Durum.Bekliyor);
         }
 
+        // Yönlendirme logu (AuditLogs, TableName = "Tedarikci:Yonlendirme"): kim, hangi IP, neyden neye, sonuç.
         public async Task<ResponseViewModel<CekimTalepleriListDto>> TedarikciyeYonlendirAsync(Guid id, Guid tedarikciId)
+        {
+            var onceki = await YonlendirmeOncekiDurumAsync(id);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var sonuc = await TedarikciyeYonlendirCoreAsync(id, tedarikciId);
+                await _log.YazAsync("Yonlendirme", "Yonlendirme", id, new { tip = "tekli", onceki, hedefler = new[] { new { tedarikciId = tedarikciId, tutar = (decimal?)null } }, basarili = sonuc.Success, mesaj = sonuc.Message, ms = sw.ElapsedMilliseconds });
+                return sonuc;
+            }
+            catch (Exception ex)
+            {
+                await _log.YazAsync("Yonlendirme", "YonlendirmeHata", id, new { tip = "tekli", onceki, hata = ex.ToString() });
+                throw;
+            }
+        }
+
+        public async Task<ResponseViewModel<CekimTalepleriListDto>> MultiTedarikciyeYonlendirAsync(MultiTedarikciYonlendirmeDto request)
+        {
+            var onceki = await YonlendirmeOncekiDurumAsync(request.CekimTalepleriId);
+            var hedefler = request.TedarikciWithAmount.Select(x => new { tedarikciId = x.TedarikciId, tutar = (decimal?)x.Amount }).ToList();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var sonuc = await MultiTedarikciyeYonlendirCoreAsync(request);
+                await _log.YazAsync("Yonlendirme", "Yonlendirme", request.CekimTalepleriId, new { tip = hedefler.Count > 1 ? "coklu" : "tekli", onceki, hedefler, basarili = sonuc.Success, mesaj = sonuc.Message, ms = sw.ElapsedMilliseconds });
+                return sonuc;
+            }
+            catch (Exception ex)
+            {
+                await _log.YazAsync("Yonlendirme", "YonlendirmeHata", request.CekimTalepleriId, new { tip = "coklu", onceki, hedefler, hata = ex.ToString() });
+                throw;
+            }
+        }
+
+        private async Task<object> YonlendirmeOncekiDurumAsync(Guid id)
+        {
+            try
+            {
+                var d = await _cekimTalepleriRepository.GetByIdAsync(id);
+                if (d == null) return new { bulundu = false };
+                return new { bulundu = true, talep = d.IdNumber, tutar = d.Tutar, durum = d.Durum.ToString(), tedarikciId = d.TedarikciId, yonlendirilmeTarihi = d.YonlendirilmeTarihi, coklu = d.CokluTedarikciyeYonlendirildi };
+            }
+            catch { return new { bulundu = false }; }
+        }
+
+        private async Task<ResponseViewModel<CekimTalepleriListDto>> TedarikciyeYonlendirCoreAsync(Guid id, Guid tedarikciId)
         {
             var dbItem = await _cekimTalepleriRepository.GetByIdAsync(id);
             if (dbItem == null)
@@ -380,15 +430,6 @@ namespace TikkoPayYonetici.Services.Concretes
                 };
             }
 
-            if (await LuxtaBekleyenCekimMiAsync(dbItem, await _settingsV2Repository.GetSettingsAsync()))
-            {
-                return new ResponseViewModel<CekimTalepleriListDto>
-                {
-                    Success = false,
-                    Message = LuxBekleyenMesaj
-                };
-            }
-
             var nameidentifier = _httpContextAccessor.HttpContext.User.FindFirst(x => x.Type == "nameidentifier")?.Value;
             Guid? yonlendirenKullaniciId = nameidentifier != null ? Guid.Parse(nameidentifier) : null;
 
@@ -406,7 +447,7 @@ namespace TikkoPayYonetici.Services.Concretes
             };
         }
 
-        public async Task<ResponseViewModel<CekimTalepleriListDto>> MultiTedarikciyeYonlendirAsync(MultiTedarikciYonlendirmeDto request)
+        private async Task<ResponseViewModel<CekimTalepleriListDto>> MultiTedarikciyeYonlendirCoreAsync(MultiTedarikciYonlendirmeDto request)
         {
             var dbItem = await _cekimTalepleriRepository.GetByIdAsync(request.CekimTalepleriId);
             if (dbItem == null)
@@ -438,9 +479,11 @@ namespace TikkoPayYonetici.Services.Concretes
 
             var settings = await _settingsV2Repository.GetSettingsAsync();
 
-            // Lux'ta (BluePara) hâlâ bekleyen bir çekim, hedef kim olursa olsun (Lux dahil) yeniden yönlendirilemez:
-            // Lux'taki talep PENDING kalır ve Lux ile yeni tedarikçi birlikte ödeyebilir (çift ödeme).
-            if (await LuxtaBekleyenCekimMiAsync(dbItem, settings))
+            // Lux'ta (BluePara) hâlâ bekleyen bir çekim Lux'a tekrar gönderilmesin: Lux bunu yeni çekim sayıp iki kez ödeyebilir.
+            // Başka tedarikçiye yönlendirmeye izin verilir.
+            var luxId = settings.BlueParaTedarikciId;
+            if (luxId != Guid.Empty && request.TedarikciWithAmount.Any(x => x.TedarikciId == luxId)
+                && await LuxtaBekleyenCekimMiAsync(dbItem, settings))
             {
                 return new ResponseViewModel<CekimTalepleriListDto>
                 {

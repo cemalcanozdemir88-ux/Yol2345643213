@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Newtonsoft.Json;
@@ -14,11 +15,14 @@ namespace TikkoPayYonetici.Services.Concretes
         private readonly HttpClient _httpClient;
         private readonly IWithdrawTransactionRepository _withdrawTransactionRepository;
         private readonly ISettingsV2Repository _settingsV2Repository;
+        private readonly ITedarikciLogService _log;
 
         public FixHavaleService(HttpClient httpClient,
                                 IWithdrawTransactionRepository withdrawTransactionRepository,
-                                ISettingsV2Repository settingsV2Repository)
+                                ISettingsV2Repository settingsV2Repository,
+                                ITedarikciLogService log)
         {
+            _log = log;
             _httpClient = httpClient;
             _withdrawTransactionRepository = withdrawTransactionRepository;
             _settingsV2Repository = settingsV2Repository;
@@ -77,10 +81,26 @@ namespace TikkoPayYonetici.Services.Concretes
             if (body.Length > 0)
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
-            using var response = await _httpClient.SendAsync(request);
+            await _log.YazAsync("Fix", "Request", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, siteIslemNo = cekimTalepItem.WebSiteTransactionId, tutar = payload.amount, adSoyad = cekimTalepItem.AdSoyad, iban = cekimTalepItem.HesapNo, url = path });
+
+            var sw = Stopwatch.StartNew();
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient.SendAsync(request);
+            }
+            catch (Exception sendEx)
+            {
+                await _log.YazAsync("Fix", "Error", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, ms = sw.ElapsedMilliseconds, hata = sendEx.ToString() });
+                throw;
+            }
+
+            using var responseHolder = response;
             try
             {
                 var json = await response.Content.ReadAsStringAsync();
+                sw.Stop();
+                await _log.YazAsync("Fix", "Response", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, siteIslemNo = cekimTalepItem.WebSiteTransactionId, http = (int)response.StatusCode, ms = sw.ElapsedMilliseconds, cevap = json });
                 var postResponse = JsonConvert.DeserializeObject<FixHavaleWithdrawResponse>(json);
 
                 if (response.IsSuccessStatusCode)
@@ -100,7 +120,7 @@ namespace TikkoPayYonetici.Services.Concretes
             }
             catch (Exception ex)
             {
-
+                await _log.YazAsync("Fix", "Error", cekimTalepItem.Id, new { talep = cekimTalepItem.IdNumber, hata = ex.ToString() });
                 return new FixHavaleWithdrawResponse
                 {
                     IsSuccess = false,
