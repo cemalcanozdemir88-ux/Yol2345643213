@@ -1,6 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using TikkoPayYonetici.Core.Interfaces;
 using TikkoPayYonetici.Core.Models;
 
@@ -10,16 +10,16 @@ namespace TikkoPayYonetici.Infrastructure
     {
         private const int MaxJsonLength = 12000;
 
-        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly TedarikciLogKuyrugu _kuyruk;
         private readonly IHttpContextAccessor _httpContextAccessor;
 
-        public TedarikciLogService(IServiceScopeFactory scopeFactory, IHttpContextAccessor httpContextAccessor)
+        public TedarikciLogService(TedarikciLogKuyrugu kuyruk, IHttpContextAccessor httpContextAccessor)
         {
-            _scopeFactory = scopeFactory;
+            _kuyruk = kuyruk;
             _httpContextAccessor = httpContextAccessor;
         }
 
-        public async Task YazAsync(string kaynak, string islem, Guid talepId, object detay)
+        public Task YazAsync(string kaynak, string islem, Guid talepId, object detay)
         {
             try
             {
@@ -34,18 +34,25 @@ namespace TikkoPayYonetici.Infrastructure
                          ?? ctx?.Request?.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
                          ?? ctx?.Connection?.RemoteIpAddress?.ToString();
 
-                var json = JsonSerializer.Serialize(detay, new JsonSerializerOptions
+                var secenek = new JsonSerializerOptions
                 {
                     Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                });
+                };
+
+                // istekNo: aynı panel isteğinden çıkan tüm kayıtlar aynı numarayı taşır.
+                var node = JsonSerializer.SerializeToNode(detay, secenek);
+                if (node is JsonObject obj)
+                {
+                    obj["istekNo"] = ctx?.TraceIdentifier;
+                    obj["tarayici"] = ctx?.Request?.Headers["User-Agent"].ToString();
+                }
+
+                var json = node?.ToJsonString(secenek) ?? string.Empty;
                 if (json.Length > MaxJsonLength)
                     json = json.Substring(0, MaxJsonLength) + "...(kesildi)";
 
-                // Ayrı scope: istek içindeki DbContext'te bekleyen yarım değişiklikleri kaydetmemek için.
-                using var scope = _scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-                db.AuditLogs.Add(new AuditLog
+                // Veritabanına arka planda yazılır (TedarikciLogYazici); burada beklenmez.
+                _kuyruk.Ekle(new AuditLog
                 {
                     Id = Guid.NewGuid(),
                     KullaniciId = kullaniciId,
@@ -56,12 +63,13 @@ namespace TikkoPayYonetici.Infrastructure
                     Tarih = DateTime.Now,
                     IPAddress = Cut(ip, 50)
                 });
-                await db.SaveChangesAsync();
             }
             catch
             {
-                // Log yazılamıyorsa çekim akışı etkilenmesin.
+                // Log hazırlanamazsa çekim akışı etkilenmesin.
             }
+
+            return Task.CompletedTask;
         }
 
         private static string Cut(string? value, int max)

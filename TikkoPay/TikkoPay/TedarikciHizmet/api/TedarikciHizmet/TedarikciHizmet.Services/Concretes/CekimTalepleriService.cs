@@ -234,7 +234,9 @@ namespace TedarikciHizmet.Services.Concretes
                     var amkWebSiteId = Guid.Parse("A73517A1-3B24-4BEE-98C7-BC3A2F3FDD30");
                     string content = string.Empty;
 
-                    if (webSiteItem.Id.Equals(amkWebSiteId))
+                    var katlaWebSiteId = Guid.Parse("00A5E22D-A26B-4C6B-B377-76E982D27CCE");
+
+                    if (webSiteItem.Id.Equals(amkWebSiteId) || webSiteItem.Id.Equals(katlaWebSiteId))
                     {
                         var withdrawalPostData = GenerateWithdrawalCallBackDto(withDrawTransactionDbItem, cekimTalepleriDbItem, Durum.Red, webSiteItem.Type, iptalAciklama, webSitePaymentMethodSecretKey);
                         content = await PostWithdrawalCallbackAsync(withdrawalPostData, withdrawCallbackUrl);

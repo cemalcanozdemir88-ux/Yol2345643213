@@ -12,5 +12,9 @@
         public string type { get; set; }
         public string payment_method_id { get; set; }
         public string hash { get; set; }
+
+        // Yalnızca iptal bildiriminde doldurulur; boşken onay bildiriminin içeriği değişmez.
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? description { get; set; }
     }
 }

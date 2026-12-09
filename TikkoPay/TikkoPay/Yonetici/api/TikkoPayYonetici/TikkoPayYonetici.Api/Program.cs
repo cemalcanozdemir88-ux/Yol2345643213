@@ -128,6 +128,8 @@ builder.Services.AddHttpClient();
 
 builder.Services.AddResponseCaching();
 
+builder.Services.AddHostedService<TedarikciLogYazici>();
+
 if (!builder.Environment.IsDevelopment())
 {
     builder.Services.AddHostedService<MutabakatBackgroundService>();

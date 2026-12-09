@@ -388,12 +388,30 @@ namespace TikkoPayYonetici.Services.Concretes
             try
             {
                 var sonuc = await MultiTedarikciyeYonlendirCoreAsync(request);
-                await _log.YazAsync("Yonlendirme", "Yonlendirme", request.CekimTalepleriId, new { tip = hedefler.Count > 1 ? "coklu" : "tekli", onceki, hedefler, basarili = sonuc.Success, mesaj = sonuc.Message, ms = sw.ElapsedMilliseconds });
+                await _log.YazAsync("Yonlendirme", "Yonlendirme", request.CekimTalepleriId, new { tip = hedefler.Count > 1 ? "coklu" : "tekli", onceki, hedefler, ekran = request.Ekran, basarili = sonuc.Success, mesaj = sonuc.Message, ms = sw.ElapsedMilliseconds });
                 return sonuc;
             }
             catch (Exception ex)
             {
-                await _log.YazAsync("Yonlendirme", "YonlendirmeHata", request.CekimTalepleriId, new { tip = "coklu", onceki, hedefler, hata = ex.ToString() });
+                await _log.YazAsync("Yonlendirme", "YonlendirmeHata", request.CekimTalepleriId, new { tip = "coklu", onceki, hedefler, ekran = request.Ekran, hata = ex.ToString() });
+                throw;
+            }
+        }
+
+        // Kendi içinde logu olmayan tedarikçiler için istek/cevap logu.
+        private async Task<T> LogluGonderAsync<T>(string kaynak, YatirimCekimTalepleri item, Func<Task<T>> gonder)
+        {
+            await _log.YazAsync(kaynak, "Request", item.Id, new { talep = item.IdNumber, siteIslemNo = item.WebSiteTransactionId, tutar = item.Tutar, adSoyad = item.AdSoyad, iban = item.HesapNo });
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var cevap = await gonder();
+                await _log.YazAsync(kaynak, "Response", item.Id, new { talep = item.IdNumber, ms = sw.ElapsedMilliseconds, cevap });
+                return cevap;
+            }
+            catch (Exception ex)
+            {
+                await _log.YazAsync(kaynak, "Error", item.Id, new { talep = item.IdNumber, ms = sw.ElapsedMilliseconds, hata = ex.ToString() });
                 throw;
             }
         }
@@ -535,7 +553,7 @@ namespace TikkoPayYonetici.Services.Concretes
                 }
                 else if (tedarikciId.Equals(settings.PullPayTedarikciId))
                 {
-                    var serviceResponse = await _pullPayService.SendWithdrawAsync(dbItem);
+                    var serviceResponse = await LogluGonderAsync("PullPay", dbItem, () => _pullPayService.SendWithdrawAsync(dbItem));
                     if (!serviceResponse.IsSuccess)
                     {
                         return new ResponseViewModel<CekimTalepleriListDto>
@@ -547,7 +565,7 @@ namespace TikkoPayYonetici.Services.Concretes
                 }
                 else if (tedarikciId.Equals(settings.ParoPayTedarikciId))
                 {
-                    var serviceResponse = await _paroPayService.SendWithdrawAsync(dbItem);
+                    var serviceResponse = await LogluGonderAsync("ParoPay", dbItem, () => _paroPayService.SendWithdrawAsync(dbItem));
                     if (!serviceResponse.IsSuccess)
                     {
                         return new ResponseViewModel<CekimTalepleriListDto>
@@ -559,7 +577,7 @@ namespace TikkoPayYonetici.Services.Concretes
                 }
                 else if (tedarikciId.Equals(settings.ZenEntegreTedarikciId))
                 {
-                    var serviceResponse = await _zenService.SendWithdrawAsync(dbItem);
+                    var serviceResponse = await LogluGonderAsync("Zen", dbItem, () => _zenService.SendWithdrawAsync(dbItem));
                     if (!serviceResponse.IsSuccess)
                     {
                         return new ResponseViewModel<CekimTalepleriListDto>
@@ -571,7 +589,7 @@ namespace TikkoPayYonetici.Services.Concretes
                 }
                 else if (tedarikciId.Equals(settings.TumBankTedarikciId))
                 {
-                    var serviceResponse = await _tumBankService.SendWithdrawAsync(dbItem);
+                    var serviceResponse = await LogluGonderAsync("TumBank", dbItem, () => _tumBankService.SendWithdrawAsync(dbItem));
                     if (!serviceResponse.IsSuccess)
                     {
                         return new ResponseViewModel<CekimTalepleriListDto>
@@ -659,7 +677,7 @@ namespace TikkoPayYonetici.Services.Concretes
                     }
                     else if (tedarikciWithAmountItem.TedarikciId.Equals(settings.PullPayTedarikciId))
                     {
-                        var serviceResponse = await _pullPayService.SendWithdrawAsync(newItem);
+                        var serviceResponse = await LogluGonderAsync("PullPay", newItem, () => _pullPayService.SendWithdrawAsync(newItem));
                         if (!serviceResponse.IsSuccess)
                         {
                             return new ResponseViewModel<CekimTalepleriListDto>
@@ -671,7 +689,7 @@ namespace TikkoPayYonetici.Services.Concretes
                     }
                     else if (tedarikciWithAmountItem.TedarikciId.Equals(settings.ParoPayTedarikciId))
                     {
-                        var serviceResponse = await _paroPayService.SendWithdrawAsync(newItem);
+                        var serviceResponse = await LogluGonderAsync("ParoPay", newItem, () => _paroPayService.SendWithdrawAsync(newItem));
                         if (!serviceResponse.IsSuccess)
                         {
                             return new ResponseViewModel<CekimTalepleriListDto>
@@ -683,7 +701,7 @@ namespace TikkoPayYonetici.Services.Concretes
                     }
                     else if (tedarikciWithAmountItem.TedarikciId.Equals(settings.ZenEntegreTedarikciId))
                     {
-                        var serviceResponse = await _zenService.SendWithdrawAsync(newItem);
+                        var serviceResponse = await LogluGonderAsync("Zen", newItem, () => _zenService.SendWithdrawAsync(newItem));
                         if (!serviceResponse.IsSuccess)
                         {
                             return new ResponseViewModel<CekimTalepleriListDto>
@@ -695,7 +713,7 @@ namespace TikkoPayYonetici.Services.Concretes
                     }
                     else if (tedarikciWithAmountItem.TedarikciId.Equals(settings.TumBankTedarikciId))
                     {
-                        var serviceResponse = await _tumBankService.SendWithdrawAsync(newItem);
+                        var serviceResponse = await LogluGonderAsync("TumBank", newItem, () => _tumBankService.SendWithdrawAsync(newItem));
                         if (!serviceResponse.IsSuccess)
                         {
                             return new ResponseViewModel<CekimTalepleriListDto>
@@ -888,15 +906,71 @@ namespace TikkoPayYonetici.Services.Concretes
             var nameidentifier = _httpContextAccessor.HttpContext.User.FindFirst(x => x.Type == "nameidentifier")?.Value;
             Guid? kullaniciId = nameidentifier != null ? Guid.Parse(nameidentifier) : null;
 
+            // Siteye "reddedildi" bildirimi şimdilik yalnızca AmkBet ve Katla için gönderilir.
+            // Yalnızca bekleyen, manuel olmayan ve parçalanmamış talepler bildirilir; aksi halde
+            // ödenmiş bir tutar sitede oyuncuya iade edilebilir.
+            var iptalBildirilenSiteler = new[]
+            {
+                Guid.Parse("A73517A1-3B24-4BEE-98C7-BC3A2F3FDD30"), // AmkBet
+                Guid.Parse("00A5E22D-A26B-4C6B-B377-76E982D27CCE")  // Katla
+            };
+            var siteyeBildirilecek = iptalBildirilenSiteler.Contains(webSiteItem.Id) &&
+                                     cekimTalepleriDbItem.Durum == Durum.Bekliyor &&
+                                     cekimTalepleriDbItem.YontemTipi != "Manuel" &&
+                                     cekimTalepleriDbItem.TopId == null &&
+                                     !cekimTalepleriDbItem.CokluTedarikciyeYonlendirildi;
+
             cekimTalepleriDbItem.IptalAciklama = $"{kullaniciId} kullanıcısı iptal etti";
             cekimTalepleriDbItem.Durum = Durum.Red;
             cekimTalepleriDbItem.OnayTarihi = DateTime.Now;
 
             var result = await _unitOfWork.SaveAsync();
 
+            var message = "Çekim talebi iptal edildi";
+
+            if (siteyeBildirilecek)
+            {
+                try
+                {
+                    string withdrawCallbackUrl = webSiteItem.WithdrawCallbackUrl;
+                    if (cekimTalepleriDbItem.WebSitePaymentMethodId.HasValue)
+                    {
+                        var webSitePaymentMethodItem = await _webSitePaymentMethodsRepository.GetByIdAsync(cekimTalepleriDbItem.WebSitePaymentMethodId.Value);
+                        if (webSitePaymentMethodItem != null)
+                        {
+                            withdrawCallbackUrl = webSitePaymentMethodItem.WithdrawCallbackUrl;
+                        }
+                    }
+
+                    var withdrawalPostData = GenerateWithdrawalCallBackDto(withDrawTransactionDbItem, cekimTalepleriDbItem, Durum.Red, webSiteItem.Type);
+                    withdrawalPostData.description = "Çekim talebi iptal edildi";
+                    var content = await PostWithdrawalCallbackAsync(withdrawalPostData, withdrawCallbackUrl);
+
+                    cekimTalepleriDbItem.IsSendToWebSite = true;
+                    cekimTalepleriDbItem.WebSiteCallBackResult = content;
+
+                    await _unitOfWork.SaveAsync();
+
+                    message = $"Çekim talebi iptal edildi. Site cevabı: {content}";
+                }
+                catch (Exception ex)
+                {
+                    cekimTalepleriDbItem.IsSendToWebSite = true;
+                    cekimTalepleriDbItem.WebSiteCallBackResult = ex.Message;
+
+                    await _unitOfWork.SaveAsync();
+
+                    return new ResponseViewModel<CekimTalepleriListDto>
+                    {
+                        Success = false,
+                        Message = $"Çekim iptal edildi ancak siteye bildirilemedi: {ex.Message}"
+                    };
+                }
+            }
+
             return new ResponseViewModel<CekimTalepleriListDto>
             {
-                Message = "Çekim talebi iptal edildi",
+                Message = message,
                 Success = true
             };
 

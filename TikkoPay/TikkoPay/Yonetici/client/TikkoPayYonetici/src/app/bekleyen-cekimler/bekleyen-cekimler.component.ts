@@ -18,7 +18,7 @@ import { WebSiteleriListDto } from '../_models/websiteleri/websiteleriList.dto';
 import { WebSiteleriService } from '../_services/websiteleri.service';
 import { AuthService } from '../_services/auth.service';
 import { CekimCreateDto } from '../_models/cekimTalepleri/cekimCreate.dto';
-import { MultiTedarikciYonlendirmeDto } from '../_models/cekimTalepleri/multi-tedarikci-yonlendirme.dto';
+import { MultiTedarikciYonlendirmeDto, YonlendirmeEkranBilgisi } from '../_models/cekimTalepleri/multi-tedarikci-yonlendirme.dto';
 import { CekimTalepleriListDto } from '../_models/cekimTalepleri/cekimTaleperliList.dto';
 import { CekimTalepleriPagingFilter } from '../_models/cekimTalepleri/cekimTalepleriFilter';
 import { CekimTalepleriService } from '../_services/cekimTalepleri.service';
@@ -74,6 +74,8 @@ export class BekleyenCekimlerComponent implements OnInit {
 
   totalAmount: number = 0;
   selectedTedarikciler: { id: string; amount: number }[] = [{ id: '', amount: 0 }];
+  private yonlendirmeEkranBilgisi: YonlendirmeEkranBilgisi = {};
+  private listeYuklenmeZamani: string = '';
 
   private cdr: ChangeDetectorRef;
 
@@ -166,6 +168,7 @@ export class BekleyenCekimlerComponent implements OnInit {
     this.cekimTalepleriService.getBekleyenCekimTalepleriWithPaging(this.filterModel).subscribe((response) => {
       if (response.success) {
         this.cekimTalepleri = response.result;
+        this.listeYuklenmeZamani = new Date().toISOString();
         this.activePage = pageNumber;
         this.totalPages = response.totalPages;
       }
@@ -329,12 +332,26 @@ export class BekleyenCekimlerComponent implements OnInit {
 
   startForward(item: CekimTalepleriListDto) {
 
+    const ekran: YonlendirmeEkranBilgisi = {
+      satirTiklama: new Date().toISOString(),
+      listeYuklenme: this.listeYuklenmeZamani,
+      ekrandaTedarikci: item.cokluTedarikciyeYonlendirildi ? 'Çoklu' : (item.tedarikciAdi || ''),
+      ekrandaYonlendirilmeTarihi: item.yonlendirilmeTarihi ? String(item.yonlendirilmeTarihi) : '',
+      uyariGosterildi: false
+    };
+
     if (item.yonlendirilmeTarihi) {
-      const isConfirmed = window.confirm("Çekim tekrar yönlendirilecektir. Devam etmek istiyor musunuz?");
+      const hedef = item.cokluTedarikciyeYonlendirildi ? 'birden fazla tedarikçiye' : `"${item.tedarikciAdi}" tedarikçisine`;
+      ekran.uyariGosterildi = true;
+      ekran.uyariAcilis = new Date().toISOString();
+      const isConfirmed = window.confirm(`Bu çekim zaten ${hedef} yönlendirilmiş.\nTekrar yönlendirirseniz oradaki talep kendiliğinden iptal olmaz, çift ödeme olabilir.\nDevam etmek istiyor musunuz?`);
       if (!isConfirmed) {
         return;
       }
+      ekran.uyariOnay = new Date().toISOString();
     }
+
+    this.yonlendirmeEkranBilgisi = ekran;
 
     this.isForwardLoading = true;
 
@@ -474,7 +491,12 @@ export class BekleyenCekimlerComponent implements OnInit {
       tedarikciWithAmount: this.selectedTedarikciler.map(tedarikci => ({
         tedarikciId: tedarikci.id,
         amount: tedarikci.amount
-      }))
+      })),
+      ekran: {
+        ...this.yonlendirmeEkranBilgisi,
+        tiklamaNo: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        yonlendirTiklama: new Date().toISOString()
+      }
     };
 
     this.isForward = true;
