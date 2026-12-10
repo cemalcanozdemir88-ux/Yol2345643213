@@ -38,7 +38,10 @@ namespace TikkoPayYonetici.Infrastructure
                 {
                     if (entry.State == EntityState.Added)
                     {
-                        entry.Entity.Id = Guid.NewGuid();
+                        // Numara önceden verilmişse korunur. Aksi halde Lux gibi tedarikçilere kayıttan ÖNCE
+                        // gönderilen numara (merchant_transaction_id) kayıttaki numarayla uyuşmaz ve callback kaydı bulamaz.
+                        if (entry.Entity.Id == Guid.Empty)
+                            entry.Entity.Id = Guid.NewGuid();
                         entry.Entity.SilindiMi = false;
                         entry.Entity.KayitTarihi = DateTime.Now;
                         entry.Entity.KaydedenKullaniciId = kullaniciId;

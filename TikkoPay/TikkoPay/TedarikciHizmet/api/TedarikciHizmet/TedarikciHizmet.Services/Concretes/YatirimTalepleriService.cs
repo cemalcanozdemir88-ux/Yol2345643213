@@ -280,8 +280,21 @@ namespace TedarikciHizmet.Services.Concretes
             var serializerdItem = JsonSerializer.Serialize(depositPostData);
             StringContent stringContent = new(serializerdItem, Encoding.UTF8, "application/json");
 
-            var response = await _httpClient.PostAsync(depositCallbackUrl, stringContent);
-            var content = await response.Content.ReadAsStringAsync();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            HttpResponseMessage response;
+            string content;
+            try
+            {
+                response = await _httpClient.PostAsync(depositCallbackUrl, stringContent);
+                content = await response.Content.ReadAsStringAsync();
+            }
+            catch (Exception ex)
+            {
+                SiteBildirimLogu.Yaz("Yatirim", depositCallbackUrl, serializerdItem, null, null, sw.ElapsedMilliseconds, ex.ToString());
+                throw;
+            }
+
+            SiteBildirimLogu.Yaz("Yatirim", depositCallbackUrl, serializerdItem, (int)response.StatusCode, content, sw.ElapsedMilliseconds, null);
 
             // Site hata kodu dönerse (cevap gövdesi boş olsa bile) bunu kayda yaz; aksi halde
             // WebSiteCallBackResult boş kalıyor ve bildirimin siteye ulaşmadığı fark edilmiyor.
