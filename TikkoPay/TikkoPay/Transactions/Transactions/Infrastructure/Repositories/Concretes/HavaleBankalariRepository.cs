@@ -73,7 +73,7 @@ namespace Transactions.Infrastructure.Repositories.Concretes
             return await connection.QueryAsync<Bankalar>(query, parameters);
         }
 
-        public async Task<AvailableHavaleBankItemDto> GetAvailableHavaleBankItemDto(decimal amount, Guid webSiteId, string bankaId)
+        public async Task<AvailableHavaleBankItemDto> GetAvailableHavaleBankItemDto(decimal amount, Guid webSiteId, string bankaId, IEnumerable<Guid> haricTedarikciIds = null)
         {
             using var connection = _dapperContext.CreateConnection();
 
@@ -82,8 +82,15 @@ namespace Transactions.Infrastructure.Repositories.Concretes
             parameters.Add("@webSiteId", webSiteId);
             parameters.Add("@bankaId", string.IsNullOrWhiteSpace(bankaId) ? null : bankaId);
 
+            // Parametre sadece hariç tutulacak tedarikçi varsa gönderilir (eski prosedürle de uyumlu kalır).
+            var haricListe = haricTedarikciIds?.ToList();
+            if (haricListe != null && haricListe.Count > 0)
+            {
+                parameters.Add("@haricTedarikciIds", string.Join(",", haricListe));
+            }
+
             return await connection.QueryFirstOrDefaultAsync<AvailableHavaleBankItemDto>(
-                "GetAvailableHavaleBankItemDtoWithWebSiteV2",
+                "GetAvailableHavaleBankItemDtoWithWebSiteV3",
                 parameters,
                 commandType: CommandType.StoredProcedure
             );

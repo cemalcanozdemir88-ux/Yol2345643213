@@ -213,65 +213,43 @@ namespace Transactions.Controllers
                 return Json(new { Message = "", status = true, Model = viewModelPending });
             }
 
-            var havaleBankalariItem = await GetAvailableHavaleBankItemDto(amount, webSiteItem.Id, request.BankaId);
-            if (havaleBankalariItem == null)
-            {
-                return Json(new { Message = "Hesap Bulunamadı!", status = false });
-            }
+            // Tedarikçi hata verirse sıradaki tedarikçiye geçilir. Hata veren tedarikçi listeye eklenir ve aynı istekte bir daha seçilmez.
+            const int maxTedarikciDenemesi = 3;
+            var haricTedarikciIds = new List<Guid>();
+            AvailableHavaleBankItemDto havaleBankalariItem = null;
+            Exception sonTedarikciHatasi = null;
 
-            var settings = await _settingsV2Repository.GetSettingsAsync();
+            for (var deneme = 1; deneme <= maxTedarikciDenemesi; deneme++)
+            {
+                var secilenTedarikciItem = await GetAvailableHavaleBankItemDto(amount, webSiteItem.Id, request.BankaId, haricTedarikciIds);
+                if (secilenTedarikciItem == null)
+                {
+                    break;
+                }
 
-            if (havaleBankalariItem.TedarikciId.Equals(settings.FluxFinansTedarikciId))
-            {
-                havaleBankalariItem = await GetFluxFinansBankAccount(depositTransaction, settings, amount);
-            }
-            else if (havaleBankalariItem.TedarikciId == settings.ViPayTedarikciId || havaleBankalariItem.TedarikciId == settings.ViPayTedarikciId2)
-            {
                 try
                 {
-                    // IBAN ViPay'den gelir; kayıt, koşulları kullanılan (siteye bağlı/seçilen) hesaba yazılır.
-                    havaleBankalariItem = await GetViPayBankAccount(depositTransaction, havaleBankalariItem.Id, amount);
+                    havaleBankalariItem = await GetSupplierBankAccount(depositTransaction, secilenTedarikciItem, amount);
+                    sonTedarikciHatasi = null;
+                    break;
                 }
-                catch (Exception ex) when (ex.Message.Contains("no_bank_account_available") || ex.Message.Contains("deposit_already_finalized"))
+                catch (Exception ex)
                 {
-                    // ViPay bu ref ile açılan işlemi reddedip kapattı; aynı ref tekrar kullanılamaz.
-                    // Deposit tamamlandı olarak işaretlenir ki 20 dk içindeki yeni istek yeni ref ile açılsın.
-                    try
-                    {
-                        await _depositRepository.UpdateIsCompletedAsync(depositTransaction.Id, true);
-                    }
-                    catch
-                    {
-                    }
-
-                    throw;
+                    sonTedarikciHatasi = ex;
+                    haricTedarikciIds.Add(secilenTedarikciItem.TedarikciId);
+                    Serilog.Log.Warning(ex, "Tedarikçi hesap alamadı, sıradaki tedarikçi denenecek. TransactionId: {TransactionId}, TedarikciId: {TedarikciId}, Deneme: {Deneme}", depositTransaction.TransactionId, secilenTedarikciItem.TedarikciId, deneme);
                 }
             }
-            else if (havaleBankalariItem.TedarikciId.Equals(settings.PullPayTedarikciId))
+
+            if (havaleBankalariItem == null)
             {
-                havaleBankalariItem = await GetPullPayBankAccount(depositTransaction, settings, amount);
-            }
-            else if (havaleBankalariItem.TedarikciId.Equals(settings.ParoPayTedarikciId))
-            {
-                havaleBankalariItem = await GetParoPayBankAccount(depositTransaction, settings, amount);
-            }
-            else if (havaleBankalariItem.TedarikciId.Equals(settings.ZenEntegreTedarikciId))
-            {
-                havaleBankalariItem = await GetZenEntegreBankAccount(depositTransaction, settings, amount);
-            }
-            else if (havaleBankalariItem.TedarikciId.Equals(settings.TumBankTedarikciId))
-            {
-                havaleBankalariItem = await GetTumBankBankAccount(depositTransaction, settings, amount);
-            }
-            else if (havaleBankalariItem.TedarikciId.Equals(settings.FixHavaleTedarikciId))
-            {
-                // IBAN FixHavale'den gelir; kayıt, koşulları kullanılan (siteye bağlı/seçilen) hesaba yazılır.
-                havaleBankalariItem = await GetFixHavaleBankAccount(depositTransaction, havaleBankalariItem.Id, amount);
-            }
-            else if (settings.BlueParaTedarikciId != Guid.Empty && havaleBankalariItem.TedarikciId.Equals(settings.BlueParaTedarikciId))
-            {
-                // IBAN BluePara'dan gelir; kayıt, koşulları kullanılan (siteye bağlı/seçilen) hesaba yazılır.
-                havaleBankalariItem = await GetBlueParaBankAccount(depositTransaction, havaleBankalariItem.Id, amount);
+                if (sonTedarikciHatasi != null)
+                {
+                    // Hiçbir tedarikçi hesap vermedi: eski davranış (hata) korunur.
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(sonTedarikciHatasi).Throw();
+                }
+
+                return Json(new { Message = "Hesap Bulunamadı!", status = false });
             }
 
             havaleBankalariItem.Amount = amount.ToString("N2");
@@ -425,13 +403,77 @@ namespace Transactions.Controllers
             };
         }
 
-        private async Task<AvailableHavaleBankItemDto> GetAvailableHavaleBankItemDto(decimal amount, Guid webSiteId, string bankaId)
+        private async Task<AvailableHavaleBankItemDto> GetSupplierBankAccount(DepositTransaction depositTransaction, AvailableHavaleBankItemDto havaleBankalariItem, decimal amount)
         {
-            var havaleBankalariItem = await _havaleBankalariRepository.GetAvailableHavaleBankItemDto(amount, webSiteId, bankaId);
-            if (havaleBankalariItem == null)
+            var settings = await _settingsV2Repository.GetSettingsAsync();
+
+            if (havaleBankalariItem.TedarikciId.Equals(settings.FluxFinansTedarikciId))
             {
+                havaleBankalariItem = await GetFluxFinansBankAccount(depositTransaction, settings, amount);
+            }
+            else if (havaleBankalariItem.TedarikciId == settings.ViPayTedarikciId || havaleBankalariItem.TedarikciId == settings.ViPayTedarikciId2)
+            {
+                try
+                {
+                    // IBAN ViPay'den gelir; kayıt, koşulları kullanılan (siteye bağlı/seçilen) hesaba yazılır.
+                    havaleBankalariItem = await GetViPayBankAccount(depositTransaction, havaleBankalariItem.Id, amount);
+                }
+                catch (Exception ex) when (ex.Message.Contains("no_bank_account_available") || ex.Message.Contains("deposit_already_finalized"))
+                {
+                    // ViPay bu ref ile açılan işlemi reddedip kapattı; aynı ref tekrar kullanılamaz.
+                    // Deposit tamamlandı olarak işaretlenir ki 20 dk içindeki yeni istek yeni ref ile açılsın.
+                    try
+                    {
+                        await _depositRepository.UpdateIsCompletedAsync(depositTransaction.Id, true);
+                    }
+                    catch
+                    {
+                    }
+
+                    // Aynı istekte başka tedarikçiden hesap alınırsa SendTransaction bunu tekrar "bekliyor" yapsın.
+                    depositTransaction.IsCompleted = true;
+
+                    throw;
+                }
+            }
+            else if (havaleBankalariItem.TedarikciId.Equals(settings.PullPayTedarikciId))
+            {
+                havaleBankalariItem = await GetPullPayBankAccount(depositTransaction, settings, amount);
+            }
+            else if (havaleBankalariItem.TedarikciId.Equals(settings.ParoPayTedarikciId))
+            {
+                havaleBankalariItem = await GetParoPayBankAccount(depositTransaction, settings, amount);
+            }
+            else if (havaleBankalariItem.TedarikciId.Equals(settings.ZenEntegreTedarikciId))
+            {
+                havaleBankalariItem = await GetZenEntegreBankAccount(depositTransaction, settings, amount);
+            }
+            else if (havaleBankalariItem.TedarikciId.Equals(settings.TumBankTedarikciId))
+            {
+                havaleBankalariItem = await GetTumBankBankAccount(depositTransaction, settings, amount);
+            }
+            else if (havaleBankalariItem.TedarikciId.Equals(settings.FixHavaleTedarikciId))
+            {
+                // IBAN FixHavale'den gelir; kayıt, koşulları kullanılan (siteye bağlı/seçilen) hesaba yazılır.
+                havaleBankalariItem = await GetFixHavaleBankAccount(depositTransaction, havaleBankalariItem.Id, amount);
+            }
+            else if (settings.BlueParaTedarikciId != Guid.Empty && havaleBankalariItem.TedarikciId.Equals(settings.BlueParaTedarikciId))
+            {
+                // IBAN BluePara'dan gelir; kayıt, koşulları kullanılan (siteye bağlı/seçilen) hesaba yazılır.
+                havaleBankalariItem = await GetBlueParaBankAccount(depositTransaction, havaleBankalariItem.Id, amount);
+            }
+
+            return havaleBankalariItem;
+        }
+
+        private async Task<AvailableHavaleBankItemDto> GetAvailableHavaleBankItemDto(decimal amount, Guid webSiteId, string bankaId, IReadOnlyCollection<Guid> haricTedarikciIds = null)
+        {
+            var havaleBankalariItem = await _havaleBankalariRepository.GetAvailableHavaleBankItemDto(amount, webSiteId, bankaId, haricTedarikciIds);
+            if (havaleBankalariItem == null && (haricTedarikciIds == null || haricTedarikciIds.Count == 0))
+            {
+                // Sayaç sıfırlama sadece ilk seçimde yapılır; hariç tutulan tedarikçi varken tüm sayaçlar sıfırlanmaz.
                 await _tedarikcilerRepository.ResetHesapNoGosterimSayisi();
-                return await _havaleBankalariRepository.GetAvailableHavaleBankItemDto(amount, webSiteId, bankaId);
+                return await _havaleBankalariRepository.GetAvailableHavaleBankItemDto(amount, webSiteId, bankaId, haricTedarikciIds);
             }
 
             return havaleBankalariItem;
