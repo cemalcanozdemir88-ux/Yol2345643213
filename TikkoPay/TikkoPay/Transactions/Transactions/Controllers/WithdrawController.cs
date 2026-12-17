@@ -32,6 +32,7 @@ namespace Transactions.Controllers
         }
 
         [HttpPost]
+        [ServiceFilter(typeof(Transactions.Helpers.AllowedWithdrawIpFilter))]
         public async Task<IActionResult> Create(WithdrawCreateRequest request)
         {
             if (!CheckHash(request))

@@ -216,6 +216,7 @@ namespace Transactions.Controllers
             // Tedarikçi hata verirse sıradaki tedarikçiye geçilir. Hata veren tedarikçi listeye eklenir ve aynı istekte bir daha seçilmez.
             const int maxTedarikciDenemesi = 3;
             var haricTedarikciIds = new List<Guid>();
+            var denemeOzeti = new List<string>();
             AvailableHavaleBankItemDto havaleBankalariItem = null;
             Exception sonTedarikciHatasi = null;
 
@@ -224,12 +225,19 @@ namespace Transactions.Controllers
                 var secilenTedarikciItem = await GetAvailableHavaleBankItemDto(amount, webSiteItem.Id, request.BankaId, haricTedarikciIds);
                 if (secilenTedarikciItem == null)
                 {
+                    denemeOzeti.Add($"{deneme}. deneme: aday tedarikçi kalmadı");
                     break;
                 }
 
                 try
                 {
                     havaleBankalariItem = await GetSupplierBankAccount(depositTransaction, secilenTedarikciItem, amount);
+                    if (haricTedarikciIds.Count > 0)
+                    {
+                        // Ad sorgusu sadece yedek tedarikçiye geçildiyse yapılır; normal akışta ek DB çağrısı yok.
+                        denemeOzeti.Add($"{deneme}. deneme: {await GetTedarikciAdiForLog(secilenTedarikciItem.TedarikciId)} -> HESAP VERDİ");
+                    }
+
                     sonTedarikciHatasi = null;
                     break;
                 }
@@ -237,8 +245,18 @@ namespace Transactions.Controllers
                 {
                     sonTedarikciHatasi = ex;
                     haricTedarikciIds.Add(secilenTedarikciItem.TedarikciId);
+                    var mesaj = ex.Message.Length > 150 ? ex.Message.Substring(0, 150) : ex.Message;
+                    denemeOzeti.Add($"{deneme}. deneme: {await GetTedarikciAdiForLog(secilenTedarikciItem.TedarikciId)} -> HATA ({mesaj})");
                     Serilog.Log.Warning(ex, "Tedarikçi hesap alamadı, sıradaki tedarikçi denenecek. TransactionId: {TransactionId}, TedarikciId: {TedarikciId}, Deneme: {Deneme}", depositTransaction.TransactionId, secilenTedarikciItem.TedarikciId, deneme);
                 }
+            }
+
+            // Özet satır: ilk denemede hesap alındıysa yazılmaz; fallback olduysa ya da hesap alınamadıysa tek satırda tüm denemeler görünür.
+            if (haricTedarikciIds.Count > 0 || havaleBankalariItem == null)
+            {
+                Serilog.Log.Warning("HESAP ÖZETİ: {Sonuc} | TransactionId: {TransactionId}, Site: {Site}, Tutar: {Tutar}, Denenen tedarikçi sayısı: {Adet} | {Ozet}",
+                    havaleBankalariItem != null ? "HESAP ALINDI (yedek tedarikçiden)" : "HESAP ALINAMADI",
+                    depositTransaction.TransactionId, webSiteItem.WebSiteUrl, amount, haricTedarikciIds.Count + (havaleBankalariItem != null ? 1 : 0), string.Join(" ; ", denemeOzeti));
             }
 
             if (havaleBankalariItem == null)
@@ -401,6 +419,19 @@ namespace Transactions.Controllers
                 AutoSupplierBankName = bankAccount.Data.BankName,
                 IsAutoSupplierBankAccount = true,
             };
+        }
+
+        private async Task<string> GetTedarikciAdiForLog(Guid tedarikciId)
+        {
+            try
+            {
+                var unvan = await _tedarikcilerRepository.GetUnvanAsync(tedarikciId);
+                return string.IsNullOrWhiteSpace(unvan) ? tedarikciId.ToString() : unvan.Trim();
+            }
+            catch
+            {
+                return tedarikciId.ToString();
+            }
         }
 
         private async Task<AvailableHavaleBankItemDto> GetSupplierBankAccount(DepositTransaction depositTransaction, AvailableHavaleBankItemDto havaleBankalariItem, decimal amount)

@@ -49,6 +49,7 @@ namespace Transactions
             builder.Services.AddHttpContextAccessor();
 
             builder.Services.AddSingleton<DapperContext>();
+            builder.Services.AddSingleton<Transactions.Helpers.AllowedWithdrawIpFilter>();
             builder.Services.AddScoped<IWebSiteRepository, WebSiteRepository>();
             builder.Services.AddScoped<IWithdrawRepository, WithdrawRepository>();
             builder.Services.AddScoped<IDepositRepository, DepositRepository>();

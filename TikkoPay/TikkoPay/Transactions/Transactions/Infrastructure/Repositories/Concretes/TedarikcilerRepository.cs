@@ -33,6 +33,12 @@ namespace Transactions.Infrastructure.Repositories.Concretes
             return tutar * (decimal)yatirimKomisyonu;
         }
 
+        public async Task<string> GetUnvanAsync(Guid tedarikciId)
+        {
+            using var connection = _dapperContext.CreateConnection();
+            return await connection.ExecuteScalarAsync<string>("SELECT TOP 1 Unvan FROM Tedarikciler WHERE Id = @Id", new { Id = tedarikciId });
+        }
+
         public async Task ResetHesapNoGosterimSayisi()
         {
             using var connection = _dapperContext.CreateConnection();
