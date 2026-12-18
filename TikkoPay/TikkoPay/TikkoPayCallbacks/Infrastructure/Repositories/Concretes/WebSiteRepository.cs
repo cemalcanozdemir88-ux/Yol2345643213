@@ -59,13 +59,15 @@ namespace TikkoPayCallbacks.Infrastructure.Repositories.Concretes
                                 CekimKomisyonOrani
                              from WebSiteleri 
                              where 
-                                    ApiClientId = @ApiClientId 
-                                and ApiClientSecret = @ApiClientSecret 
+                                    (ApiClientId = @ApiClientIdEnc or (ApiClientId = @ApiClientId and ApiClientId not like 'enc1:%'))
+                                and (ApiClientSecret = @ApiClientSecretEnc or (ApiClientSecret = @ApiClientSecret and ApiClientSecret not like 'enc1:%')) 
                                 and SilindiMi = 0";
 
             var parameters = new DynamicParameters();
             parameters.Add("@ApiClientId", clientId);
             parameters.Add("@ApiClientSecret", clientSecret);
+            parameters.Add("@ApiClientIdEnc", TikkoPayCallbacks.Infrastructure.Helpers.SecretCrypto.Encrypt(clientId));
+            parameters.Add("@ApiClientSecretEnc", TikkoPayCallbacks.Infrastructure.Helpers.SecretCrypto.Encrypt(clientSecret));
 
             return await connection.QueryFirstOrDefaultAsync<WebSiteleri>(query, parameters);
         }

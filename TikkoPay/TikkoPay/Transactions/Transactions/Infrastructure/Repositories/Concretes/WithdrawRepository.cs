@@ -86,8 +86,8 @@ values
             parameters.Add("@TransactionId", request.TransactionId);
             parameters.Add("@Amount", request.Amount.ToString());
             parameters.Add("@Iban", request.Iban);
-            parameters.Add("@ClientId", request.ClientId);
-            parameters.Add("@ClientSecret", request.ClientSecret);
+            parameters.Add("@ClientId", Transactions.Helpers.SecretCrypto.Encrypt(request.ClientId));
+            parameters.Add("@ClientSecret", Transactions.Helpers.SecretCrypto.Encrypt(request.ClientSecret));
             parameters.Add("@Hash", request.Hash);
             parameters.Add("@KayitTarihi", DateTime.Now);
 

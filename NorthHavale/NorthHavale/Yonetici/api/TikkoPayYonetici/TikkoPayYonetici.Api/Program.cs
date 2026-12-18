@@ -13,6 +13,7 @@ using TikkoPayYonetici.Infrastructure;
 using TikkoPayYonetici.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+TikkoPayYonetici.Core.SecretCrypto.Init(builder.Configuration["SecretCrypto:Key"]);
 
 builder.Host.UseSerilog();
 

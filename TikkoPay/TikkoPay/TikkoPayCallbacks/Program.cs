@@ -1,4 +1,4 @@
-using Serilog;
+﻿using Serilog;
 using TikkoPayCallbacks.Infrastructure;
 using TikkoPayCallbacks.Infrastructure.Helpers;
 using TikkoPayCallbacks.Infrastructure.Repositories.Concretes;
@@ -14,6 +14,7 @@ namespace TikkoPayCallbacks
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
+            TikkoPayCallbacks.Infrastructure.Helpers.SecretCrypto.Init(builder.Configuration["SecretCrypto:Key"]);
 
             builder.Host.UseSerilog();
 

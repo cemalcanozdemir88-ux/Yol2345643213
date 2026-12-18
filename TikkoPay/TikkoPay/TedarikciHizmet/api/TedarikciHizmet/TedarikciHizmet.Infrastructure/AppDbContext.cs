@@ -64,13 +64,13 @@ namespace TedarikciHizmet.Infrastructure
                 {
                     case EntityState.Added:
                         auditEntry.Action = "Added";
-                        auditEntry.NewValues = JsonSerializer.Serialize(entry.Entity);
+                        auditEntry.NewValues = TedarikciHizmet.Core.SecretCrypto.Mask(JsonSerializer.Serialize(entry.Entity));
                         break;
 
                     case EntityState.Modified:
                         auditEntry.Action = "Modified";
-                        auditEntry.OldValues = JsonSerializer.Serialize(entry.OriginalValues.ToObject());
-                        auditEntry.NewValues = JsonSerializer.Serialize(entry.CurrentValues.ToObject());
+                        auditEntry.OldValues = TedarikciHizmet.Core.SecretCrypto.Mask(JsonSerializer.Serialize(entry.OriginalValues.ToObject()));
+                        auditEntry.NewValues = TedarikciHizmet.Core.SecretCrypto.Mask(JsonSerializer.Serialize(entry.CurrentValues.ToObject()));
 
                         // Soft delete kontrolü
                         if (entry.Entity.SilindiMi && entry.OriginalValues[nameof(BaseModel.SilindiMi)] is false)
@@ -79,7 +79,7 @@ namespace TedarikciHizmet.Infrastructure
 
                     case EntityState.Deleted:
                         auditEntry.Action = "Deleted";
-                        auditEntry.OldValues = JsonSerializer.Serialize(entry.OriginalValues.ToObject());
+                        auditEntry.OldValues = TedarikciHizmet.Core.SecretCrypto.Mask(JsonSerializer.Serialize(entry.OriginalValues.ToObject()));
                         break;
                 }
 

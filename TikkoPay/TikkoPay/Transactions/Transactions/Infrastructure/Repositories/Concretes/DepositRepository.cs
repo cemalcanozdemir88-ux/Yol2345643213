@@ -124,8 +124,8 @@ namespace Transactions.Infrastructure.Repositories.Concretes
             parameters.Add("@TransactionId", request.TransactionId);
             parameters.Add("@FullName", request.FullName);
             parameters.Add("@Amount", request.Amount);
-            parameters.Add("@ClientId", request.ClientId);
-            parameters.Add("@ClientSecret", request.ClientSecret);
+            parameters.Add("@ClientId", Transactions.Helpers.SecretCrypto.Encrypt(request.ClientId));
+            parameters.Add("@ClientSecret", Transactions.Helpers.SecretCrypto.Encrypt(request.ClientSecret));
             parameters.Add("@Hash", request.Hash);
             parameters.Add("@KayitTarihi", DateTime.Now);
 

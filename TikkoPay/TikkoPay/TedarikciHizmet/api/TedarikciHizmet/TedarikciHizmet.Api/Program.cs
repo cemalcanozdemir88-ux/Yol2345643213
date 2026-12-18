@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -11,6 +11,7 @@ using TedarikciHizmet.Infrastructure;
 using TedarikciHizmet.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+TedarikciHizmet.Core.SecretCrypto.Init(builder.Configuration["SecretCrypto:Key"]);
 
 builder.Host.UseSerilog();
 

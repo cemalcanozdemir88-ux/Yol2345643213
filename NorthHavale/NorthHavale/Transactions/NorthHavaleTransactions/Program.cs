@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Threading.RateLimiting;
 using NorthHavaleTransactions.Helpers;
 using NorthHavaleTransactions.Infrastructure;
@@ -16,6 +16,7 @@ namespace NorthHavaleTransactions
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
+            NorthHavaleTransactions.Helpers.SecretCrypto.Init(builder.Configuration["SecretCrypto:Key"]);
 
             builder.Services.AddRateLimiter(options =>
             {

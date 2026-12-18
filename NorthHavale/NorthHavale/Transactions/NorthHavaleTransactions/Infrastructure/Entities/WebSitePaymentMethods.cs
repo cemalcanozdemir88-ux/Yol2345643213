@@ -5,8 +5,10 @@
         public Guid Id { get; set; }
         public Guid WebSiteleriId { get; set; }
         public int PaymentMethodId { get; set; }
-        public string ApiClientId { get; set; }
-        public string ApiClientSecret { get; set; }
+        private string _ApiClientId;
+        public string ApiClientId { get => _ApiClientId; set => _ApiClientId = NorthHavaleTransactions.Helpers.SecretCrypto.Decrypt(value); }
+        private string _ApiClientSecret;
+        public string ApiClientSecret { get => _ApiClientSecret; set => _ApiClientSecret = NorthHavaleTransactions.Helpers.SecretCrypto.Decrypt(value); }
         public string DepositCallbackUrl { get; set; }
         public string WithdrawCallbackUrl { get; set; }
         public int Type { get; set; }

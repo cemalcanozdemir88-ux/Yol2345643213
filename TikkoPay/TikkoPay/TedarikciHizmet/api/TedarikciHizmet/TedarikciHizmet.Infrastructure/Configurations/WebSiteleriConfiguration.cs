@@ -11,8 +11,8 @@ namespace TedarikciHizmet.Infrastructure.Configurations
             builder.ToTable("WebSiteleri");
 
             builder.Property(k => k.WebSiteUrl).IsRequired().HasMaxLength(250);
-            builder.Property(k => k.ApiClientId).IsRequired(false).HasMaxLength(250);
-            builder.Property(k => k.ApiClientSecret).IsRequired(false).HasMaxLength(250);
+            builder.Property(k => k.ApiClientId).IsRequired(false).HasMaxLength(250).HasConversion(v => TedarikciHizmet.Core.SecretCrypto.Encrypt(v), v => TedarikciHizmet.Core.SecretCrypto.Decrypt(v));
+            builder.Property(k => k.ApiClientSecret).IsRequired(false).HasMaxLength(250).HasConversion(v => TedarikciHizmet.Core.SecretCrypto.Encrypt(v), v => TedarikciHizmet.Core.SecretCrypto.Decrypt(v));
             builder.Property(k => k.DepositCallbackUrl).IsRequired(false).HasMaxLength(250);
             builder.Property(k => k.WithdrawCallbackUrl).IsRequired(false).HasMaxLength(250);
 

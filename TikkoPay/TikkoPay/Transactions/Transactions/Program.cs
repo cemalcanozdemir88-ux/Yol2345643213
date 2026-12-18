@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Threading.RateLimiting;
 using Serilog;
 using Transactions.Helpers;
@@ -16,6 +16,7 @@ namespace Transactions
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
+            Transactions.Helpers.SecretCrypto.Init(builder.Configuration["SecretCrypto:Key"]);
 
             builder.Services.AddRateLimiter(options =>
             {

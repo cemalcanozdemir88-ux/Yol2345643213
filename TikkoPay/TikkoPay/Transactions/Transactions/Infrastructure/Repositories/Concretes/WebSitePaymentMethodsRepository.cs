@@ -29,8 +29,8 @@ namespace Transactions.Infrastructure.Repositories.Concretes
                              from WebSitePaymentMethods wpm
                              inner join WebSiteleri w on w.Id = wpm.WebSiteleriId
                              where 
-                                    wpm.ApiClientId = @ApiClientId 
-                                and wpm.ApiClientSecret = @ApiClientSecret 
+                                    (wpm.ApiClientId = @ApiClientIdEnc or (wpm.ApiClientId = @ApiClientId and wpm.ApiClientId not like 'enc1:%'))
+                                and (wpm.ApiClientSecret = @ApiClientSecretEnc or (wpm.ApiClientSecret = @ApiClientSecret and wpm.ApiClientSecret not like 'enc1:%')) 
                                 and wpm.PaymentMethodId = @PaymentMethodId 
                                 and wpm.SilindiMi = 0
                                 and w.SilindiMi = 0";
@@ -38,6 +38,8 @@ namespace Transactions.Infrastructure.Repositories.Concretes
             var parameters = new DynamicParameters();
             parameters.Add("@ApiClientId", clientId);
             parameters.Add("@ApiClientSecret", clientSecret);
+            parameters.Add("@ApiClientIdEnc", Transactions.Helpers.SecretCrypto.Encrypt(clientId));
+            parameters.Add("@ApiClientSecretEnc", Transactions.Helpers.SecretCrypto.Encrypt(clientSecret));
             parameters.Add("@PaymentMethodId", Constants.TikkoPaymentMethodId);
 
             return await connection.QueryFirstOrDefaultAsync<WebSitePaymentMethodsDto>(query, parameters);

@@ -14,9 +14,11 @@
 
         public double OdemeKomisyonOrani { get; set; }
 
-        public string ApiClientId { get; set; }
+        private string _ApiClientId;
+        public string ApiClientId { get => _ApiClientId; set => _ApiClientId = NorthHavaleTransactions.Helpers.SecretCrypto.Decrypt(value); }
 
-        public string ApiClientSecret { get; set; }
+        private string _ApiClientSecret;
+        public string ApiClientSecret { get => _ApiClientSecret; set => _ApiClientSecret = NorthHavaleTransactions.Helpers.SecretCrypto.Decrypt(value); }
 
         public decimal MinYatirimTutari { get; set; }
 

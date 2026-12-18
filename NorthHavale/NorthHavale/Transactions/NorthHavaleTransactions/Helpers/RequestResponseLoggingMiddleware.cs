@@ -64,7 +64,7 @@ namespace NorthHavaleTransactions.Helpers
             stringBuilder.AppendLine($"Path: {JsonConvert.SerializeObject(request.Path, new JsonSerializerSettings() { ReferenceLoopHandling = ReferenceLoopHandling.Ignore })}");
             stringBuilder.AppendLine($"Query: {JsonConvert.SerializeObject(request.Query, new JsonSerializerSettings() { ReferenceLoopHandling = ReferenceLoopHandling.Ignore })}");
             stringBuilder.AppendLine($"RouteValues: {JsonConvert.SerializeObject(request.RouteValues, new JsonSerializerSettings() { ReferenceLoopHandling = ReferenceLoopHandling.Ignore })}");
-            stringBuilder.AppendLine($"Body: {bodyAsText}");
+            stringBuilder.AppendLine($"Body: {SecretCrypto.Mask(bodyAsText)}");
             stringBuilder.AppendLine("");
             stringBuilder.AppendLine("************************************");
             stringBuilder.AppendLine("             EOF REQUEST            ");

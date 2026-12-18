@@ -13,8 +13,8 @@ namespace TikkoPayYonetici.Infrastructure.Configurations
             builder.Property(k => k.WebSiteUrl).IsRequired().HasMaxLength(250);
             builder.Property(k => k.Baslik).HasMaxLength(250);
             builder.Property(k => k.KisaBaslik).HasMaxLength(250);
-            builder.Property(k => k.ApiClientId).IsRequired(false).HasMaxLength(250);
-            builder.Property(k => k.ApiClientSecret).IsRequired(false).HasMaxLength(250);
+            builder.Property(k => k.ApiClientId).IsRequired(false).HasMaxLength(250).HasConversion(v => TikkoPayYonetici.Core.SecretCrypto.Encrypt(v), v => TikkoPayYonetici.Core.SecretCrypto.Decrypt(v));
+            builder.Property(k => k.ApiClientSecret).IsRequired(false).HasMaxLength(250).HasConversion(v => TikkoPayYonetici.Core.SecretCrypto.Encrypt(v), v => TikkoPayYonetici.Core.SecretCrypto.Decrypt(v));
             builder.Property(k => k.DepositCallbackUrl).IsRequired(false).HasMaxLength(250);
             builder.Property(k => k.WithdrawCallbackUrl).IsRequired(false).HasMaxLength(250);
 
